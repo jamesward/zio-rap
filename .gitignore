@@ -1,0 +1,6 @@
+.kiro/skills/
+target/
+.bsp/
+.idea/
+.metals/
+.bloop/
