@@ -53,6 +53,10 @@ final case class ToolContext(
     send(CallbackMessage.OAuth(groupId, toolCallId, invocation.callId, authUrl))
       .mapError(e => ToolError(s"could not ask for authorization: ${e.message}"))
 
+  /** Sends each element of `contents` as the latest content of a view of this thread, as it is produced. */
+  def updateViews[R](viewType: String, contents: ZStream[R, ToolError, Json]): ZIO[R, ToolError, Unit] =
+    contents.runForeach(updateView(viewType, _))
+
   /** Sends the latest content of a view of this thread. */
   def updateView(viewType: String, content: Json): IO[ToolError, Unit] =
     send(CallbackMessage.ViewUpdate(groupId, viewType, content))

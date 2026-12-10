@@ -3,6 +3,7 @@ package com.jamesward.ziorap
 import com.jamesward.ziorap.model.*
 import com.jamesward.ziorap.server.*
 import zio.*
+import zio.json.ast.Json
 import zio.schema.{Schema, derived}
 import zio.stream.ZStream
 
@@ -51,4 +52,9 @@ object ExampleTools:
       val choices = NonEmptyChunk("Yes", "No")
       ctx.askUser(s"Allow ${args.action}?", choices, default = 1).map(i => ToolResponse.text(s"${args.action}: ${choices(i)}"))
 
-  val all: NonEmptyChunk[RapTool[Any]] = NonEmptyChunk(echo, add, countdown, ticker, slow, fail, confirm)
+  val progress: RapTool[Any] =
+    RapTool.typed[Any, NoArgs](ToolName.unsafe("progress"), "Streams its progress to a view, then finishes"): (_, ctx) =>
+      val percents = ZStream(25, 50, 100).map(p => Json.Obj("percent" -> Json.Num(p)))
+      ctx.updateViews("progress", percents).as(ToolResponse.text("finished"))
+
+  val all: NonEmptyChunk[RapTool[Any]] = NonEmptyChunk(echo, add, countdown, ticker, slow, fail, confirm, progress)

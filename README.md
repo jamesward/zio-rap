@@ -64,39 +64,46 @@ The server provides:
 
 Unknown operations, arguments that don't decode and `ToolError`s become results whose text starts with `Error: `.
 Failed callbacks are retried with exponential backoff on 5xx and connection errors, never on 4xx (see `RetryPolicy`).
-A handler can also send `oauth` (`ctx.requestAuthorization`) and `view_update` (`ctx.updateView`) messages.
+A handler can also send `oauth` (`ctx.requestAuthorization`) and `view_update` messages, one (`ctx.updateView`) or a
+stream of them (`ctx.updateViews`).
 
 Calls and subscriptions are kept in memory, so they don't survive a restart.
 
 ## Runtime
 
-The runtime side covers the protocol, not the agent loop: you bring the model, the conversation store and the
-per-thread serialization.
+The runtime side covers the protocol, not the agent loop: you bring the model and the conversation store.
 
 ```scala
 import com.jamesward.ziorap.runtime.*
 
 for
   rap      <- ZIO.service[RapClient]                       // RapClient.layer
-  tracker  <- ZIO.service[CallTracker]                     // CallTracker.layer
+  tracker  <- CallTracker.make
+  views    <- ViewStore.make()
+  // Each thread's inputs are a stream, processed in order; threads run concurrently.
+  inbox    <- RuntimeInbox.make(tracker, views): (thread, input) =>
+                input match
+                  case ThreadInput.User(text)                         => ??? // run the model
+                  case ThreadInput.Tool(Disposition.Result(call, r))  => ??? // give the result to the model
+                  case ThreadInput.Tool(Disposition.Deferred(call, m)) => ??? // show the oauth link or choice to the user
+                  case ThreadInput.Tool(Disposition.Event(sub, e))    => ??? // inject a receive_event__injected call
+                  case ThreadInput.Tool(Disposition.View(update))     => ZIO.unit // already stored and broadcast
+                  case ThreadInput.Tool(Disposition.Discard(reason))  => ZIO.logInfo(reason)
+  _        <- Server.install(inbox.callbackRoutes(Method.POST / "callback")) // where every callback_url points
   registry <- rap.loadRegistry(Chunk(toolServerBaseUrl))   // fetches and validates every toolset
   tool      = registry.get(ToolName.unsafe("add")).get
   call      = ToolInvocation(tool.name, arguments, ToolCallId("call_1"), None, callbackUrl, threadId)
   _        <- tracker.register(PendingCall(threadId, call.id, tool.name, arguments))
   _        <- rap.invoke(tool, call)                       // a failure here means the tool never accepted the call
 yield ()
-
-// Mount the callback endpoint every callback_url points at, and route each message.
-val callbacks = CallbackRoutes(Method.POST / "callback", message =>
-  tracker.accept(message).flatMap:
-    case Disposition.Result(call, result)   => ??? // give the result to the model
-    case Disposition.Deferred(call, ask)    => ??? // show the oauth link or the choice to the user
-    case Disposition.Event(sub, event)      => ??? // inject a receive_event__injected call (RuntimeTools.injectedEvent)
-    case Disposition.View(update)           => ??? // store and broadcast the view
-    case Disposition.Discard(reason)        => ZIO.logInfo(reason)
-)
 ```
 
+- RAP itself has no streaming transport: every message is a separate POST. The flows built from those messages are
+  zio-streams: a tool's subscription is a `ZStream` of `Event`s, `ctx.updateViews` sends a `ZStream` of view
+  contents, the `RuntimeInbox` runs each thread's inputs as a stream, and `ViewStore.stream(thread)` gives a client
+  the thread's active views followed by every update.
+- `RuntimeInbox` takes callbacks and user messages through one channel (`callback`, `userMessage`); `closeThread`
+  finishes what is queued, then forgets the thread's calls, subscriptions and views.
 - `ToolRegistry` leaves out every tool of a toolset that fails to load or validate, and any tool name that is in
   more than one toolset or reserved by the runtime (`cancel_subscription`, `receive_event__injected`).
 - `CallTracker` matches callbacks to pending calls by `group_id` and id, discards duplicates, late and unknown

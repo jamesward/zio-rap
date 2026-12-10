@@ -100,7 +100,7 @@ object RapIntegrationSpec extends ZIOSpecDefault:
         val add = fixture.registry.get(ToolName.unsafe("add"))
         assertTrue(
           fixture.registry.problems.isEmpty,
-          fixture.registry.tools.keySet.map(_.value) == Set("echo", "add", "countdown", "ticker", "slow", "fail", "confirm"),
+          fixture.registry.tools.keySet.map(_.value) == Set("echo", "add", "countdown", "ticker", "slow", "fail", "confirm", "progress"),
           add.map(_.toolset.endpoint) == Some(fixture.base / "invoke"),
           add.map(t => objectSchema(t.definition.inputSchema)) == Some(Right(ObjectSchema("object", Set("a", "b"), Some(List("a", "b"))))),
           add.exists(!_.toolset.needsMigration),
@@ -158,6 +158,18 @@ object RapIntegrationSpec extends ZIOSpecDefault:
           case _                                    => false
         ,
         running.isDefined,
+      )
+    ,
+    test("a tool streams view updates to the callback before its result"):
+      val g = group("progress")
+      for
+        fixture  <- ZIO.service[Fixture]
+        _        <- fixture.invoke("progress", "{}", g, "p")
+        messages <- ZIO.collectAll(List.fill(4)(fixture.next(g)))
+      yield assertTrue(
+        messages.init.collect { case v: CallbackMessage.ViewUpdate => v.content } ==
+          List(25, 50, 100).map(p => Json.Obj("percent" -> Json.Num(p))),
+        text(messages.last) == Some("finished"),
       )
     ,
     test("cancel_tool_call stops a subscription"):
