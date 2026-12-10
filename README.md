@@ -1,5 +1,7 @@
 # zio-rap
 
+[![javadocs.dev](https://www.javadocs.dev/com.jamesward/zio-rap_3/badge.svg)](https://www.javadocs.dev/com.jamesward/zio-rap_3/latest)
+
 [Reactive Agent Protocol (RAP)](https://infinity.hydro.run/docs/rap/what-is-rap/) for Scala 3 and ZIO.
 
 RAP is an asynchronous, HTTP-based contract between agent runtimes and tools. The runtime POSTs an invocation, the
@@ -112,3 +114,7 @@ See [AGENTS.md](AGENTS.md). Validate with:
 ```
 
 `./sbta Test/run` starts a dev tool server with the example tools on port 3001.
+
+## License
+
+[Apache License 2.0](LICENSE)

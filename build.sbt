@@ -9,7 +9,7 @@ homepage := Some(uri("https://github.com/jamesward/zio-rap"))
 licenses := List("Apache-2.0" -> uri("https://www.apache.org/licenses/LICENSE-2.0"))
 
 developers := List(
-  Developer("jamesward", "James Ward", "", uri("https://github.com/jamesward"))
+  Developer("jamesward", "James Ward", "james@jamesward.com", uri("https://github.com/jamesward"))
 )
 
 versionScheme := Some("semver-spec")
